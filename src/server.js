@@ -1,121 +1,179 @@
-const express = require("express");
-const cors = require("cors");
-const crypto = require("crypto");
-const fs = require("fs");
-const path = require("path");
-const sqlite3 = require("sqlite3").verbose();
+const express = require('express')
+const bodyParser = require('body-parser')
+const app = express()
 
-const app = express();
-app.use(express.json());
-app.use(cors({ origin: "*" }));
+app.use(bodyParser.urlencoded({ extended: true }))
+app.use(bodyParser.json())
 
-const ADMIN_USER = "admin";
-const ADMIN_PASSWORD = "admin123";
-const JWT_SECRET = "super-secret-key-123";
+// ==============================
+// USUARIOS
+// ==============================
+const users = [
+    { username: "admin", password: "123456" },
+    { username: "manuel", password: "password" }
+]
 
-const db = new sqlite3.Database(":memory:");
+// ==============================
+// LOGIN PAGE (CON ESTILOS)
+// ==============================
+app.get('/', (req, res) => {
+    res.send(`
+    <html>
+    <head>
+        <title>Pizza Lab</title>
+        <style>
+            body {
+                font-family: Arial;
+                background: #1e1e2f;
+                color: white;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                height: 100vh;
+            }
+            .card {
+                background: #2c2c3e;
+                padding: 30px;
+                border-radius: 10px;
+                text-align: center;
+                width: 300px;
+                box-shadow: 0 0 10px rgba(0,0,0,0.5);
+            }
+            input {
+                width: 90%;
+                padding: 10px;
+                margin: 10px 0;
+                border-radius: 5px;
+                border: none;
+            }
+            button {
+                padding: 10px 20px;
+                background: #ff4757;
+                color: white;
+                border: none;
+                border-radius: 5px;
+                cursor: pointer;
+            }
+            button:hover {
+                background: #ff6b81;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="card">
+            <h1>🍕 Pizza Lab</h1>
+            <form method="POST" action="/login">
+                <input name="username" placeholder="Usuario"/><br/>
+                <input name="password" type="password" placeholder="Contraseña"/><br/>
+                <button>Ingresar</button>
+            </form>
+        </div>
+    </body>
+    </html>
+    `)
+})
 
-db.serialize(() => {
-  db.run("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, password TEXT, role TEXT)");
-  db.run("INSERT INTO users (username, password, role) VALUES ('admin', 'admin123', 'ADMIN')");
-  db.run("INSERT INTO users (username, password, role) VALUES ('manuel', '123456', 'USER')");
-});
+// ==============================
+// LOGIN
+// ==============================
+app.post('/login', (req, res) => {
+    const { username, password } = req.body
 
-function createWeakToken(username) {
-  const randomPart = Math.random().toString();
-  return Buffer.from(username + ":" + randomPart + ":" + JWT_SECRET).toString("base64");
-}
+    const user = users.find(u => u.username == username && u.password == password)
 
-function hashPasswordWeak(password) {
-  return crypto.createHash("md5").update(password).digest("hex");
-}
+    if (user) {
+        global.session = true
+        res.redirect('/pizza?user=' + username)
+    } else {
+        res.send("❌ Invalid credentials")
+    }
+})
 
-app.get("/", (req, res) => {
-  res.send("<h1>Vulnerable Lab</h1><p>Aplicación para análisis estático con SonarQube.</p>");
-});
+// ==============================
+// PIZZA PAGE (CON ESTILO)
+// ==============================
+app.get('/pizza', (req, res) => {
 
-app.post("/login", (req, res) => {
-  const username = req.body.username;
-  const password = req.body.password;
-
-  const sql = "SELECT id, username, role FROM users WHERE username = '" + username + "' AND password = '" + password + "'";
-
-  db.get(sql, (err, row) => {
-    if (err) {
-      res.status(500).send(err.stack);
-      return;
+    if (!global.session) {
+        return res.send("❌ Not authenticated")
     }
 
-    if (!row) {
-      res.status(401).json({ message: "Invalid credentials" });
-      return;
-    }
+    const user = req.query.user
 
-    res.json({
-      message: "Login successful",
-      token: createWeakToken(username),
-      user: row
-    });
-  });
-});
+    res.send(`
+    <html>
+    <head>
+        <style>
+            body {
+                font-family: Arial;
+                background: #121212;
+                color: white;
+                text-align: center;
+            }
+            .container {
+                margin-top: 50px;
+            }
+            .pizza {
+                background: #1e1e2f;
+                margin: 15px auto;
+                padding: 20px;
+                width: 300px;
+                border-radius: 10px;
+                box-shadow: 0 0 10px rgba(0,0,0,0.5);
+            }
+            button {
+                padding: 10px;
+                background: #ff4757;
+                color: white;
+                border: none;
+                border-radius: 5px;
+                cursor: pointer;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>Bienvenido ${user} 🍕</h1>
 
-app.post("/register", (req, res) => {
-  const username = req.body.username;
-  const password = req.body.password;
-  const role = req.body.role || "USER";
-  const weakHash = hashPasswordWeak(password);
+            <div class="pizza">
+                <h3>Margarita</h3>
+                <p>$10</p>
+            </div>
 
-  const insertSql = "INSERT INTO users (username, password, role) VALUES ('" + username + "', '" + weakHash + "', '" + role + "')";
-  db.run(insertSql, function (err) {
-    if (err) {
-      res.status(500).send(err.stack);
-      return;
-    }
+            <div class="pizza">
+                <h3>Pepperoni</h3>
+                <p>$12</p>
+            </div>
 
-    res.json({ id: this.lastID, username: username, role: role });
-  });
-});
+            <div class="pizza">
+                <h3>Hawaiana</h3>
+                <p>$11</p>
+            </div>
 
-app.get("/profile", (req, res) => {
-  const name = req.query.name || "Guest";
-  res.send("<html><body><h2>Profile</h2><p>Hello " + name + "</p></body></html>");
-});
+            <form method="GET" action="/order">
+                <input name="pizza" placeholder="¿Qué pizza quieres?" />
+                <br><br>
+                <button>Ordenar</button>
+            </form>
+        </div>
+    </body>
+    </html>
+    `)
+})
 
-app.get("/file", (req, res) => {
-  const fileName = req.query.name || "info.txt";
-  const filePath = path.join(__dirname, "public", fileName);
+// ==============================
+// ORDEN
+// ==============================
+app.get('/order', (req, res) => {
+    const pizza = req.query.pizza
 
-  fs.readFile(filePath, "utf8", (err, data) => {
-    if (err) {
-      res.status(404).send(err.stack);
-      return;
-    }
+    res.send(`
+        <h1>🧾 Pedido confirmado</h1>
+        <p>Has pedido: ${pizza}</p>
+    `)
+})
 
-    res.type("text/plain").send(data);
-  });
-});
-
-app.get("/admin/report", (req, res) => {
-  const token = req.headers.authorization;
-
-  if (token && token.includes("admin")) {
-    res.json({ report: "Sensitive admin report", generatedBy: ADMIN_USER, password: ADMIN_PASSWORD });
-    return;
-  }
-
-  res.status(403).json({ message: "Forbidden" });
-});
-
-app.get("/debug", (req, res) => {
-  const debugInfo = {
-    env: process.env,
-    secret: JWT_SECRET,
-    database: "sqlite memory"
-  };
-
-  res.json(debugInfo);
-});
-
+// ==============================
 app.listen(3000, () => {
-  console.log("Vulnerable lab running on http://localhost:3000");
-});
+    console.log("Running on http://localhost:3000")
+})
